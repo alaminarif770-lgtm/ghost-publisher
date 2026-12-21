@@ -34,7 +34,22 @@ jobs:
         env:
           YT_COOKIES: ${{ secrets.YT_COOKIES }}
         run: |
-          if [ -n "$YT_COOKIES" ]; then printf '%s' "$YT_COOKIES" > cookies.txt; fi
+          python - <<'PY'
+          import json, os
+          raw = os.environ.get("YT_COOKIES", "").strip()
+          if not raw:
+              raise SystemExit(0)
+          if raw.startswith("["):
+              lines = ["# Netscape HTTP Cookie File"]
+              for c in json.loads(raw):
+                  d = c["domain"]
+                  sub = "TRUE" if d.startswith(".") else "FALSE"
+                  sec = "TRUE" if c.get("secure") else "FALSE"
+                  exp = int(c.get("expirationDate") or 0)
+                  lines.append("\t".join([d, sub, c.get("path", "/"), sec, str(exp), c["name"], c["value"]]))
+              raw = "\n".join(lines) + "\n"
+          open("cookies.txt", "w").write(raw)
+          PY
 
       - name: Run publisher
         env:
