@@ -1,0 +1,12 @@
+{
+  "name": "yt-to-github-trigger",
+  "main": "src/index.js",
+  "compatibility_date": "2025-01-01",
+  "keep_vars": true,
+  "triggers": { "crons": ["0 3 */4 * *"] },
+  "vars": {
+    "GITHUB_REPO": "alaminarif770-lgtm/ghost-publisher",
+    "WORKFLOW_FILE": "publish.yml",
+    "GITHUB_REF": "main"
+  }
+}
