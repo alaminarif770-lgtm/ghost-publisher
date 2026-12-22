@@ -31,3 +31,4 @@ Actions ট্যাব → "Publish to Facebook" → Run workflow।
 - শুধু শেষ ৭২ ঘণ্টার নতুন ভিডিও আপলোড হয় (`MAX_AGE_HOURS` দিয়ে বদলানো যায়)
 - ফেল করলে পরের রানে আবার চেষ্টা করবে এবং GitHub আপনাকে ইমেইল দেবে
 - YouTube যদি "Sign in to confirm you're not a bot" দেখায়, `YT_COOKIES` secret যোগ করুন
+এইটা হচ্ছে সেই ওয়েবসাইট যেটা দিয়ে অটোমেটিক অ্যাকশন চালানো হয় https://console.cron-job.org/jobs
