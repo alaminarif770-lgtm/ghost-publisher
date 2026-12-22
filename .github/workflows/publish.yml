@@ -70,7 +70,7 @@ jobs:
         run: |
           git config user.name "ghost-publisher[bot]"
           git config user.email "actions@users.noreply.github.com"
-          for f in posted.json posted_game.json; do
+          for f in json/posted.json json/posted_game.json; do
             if [ -f "$f" ]; then git add "$f"; fi
           done
           git diff --cached --quiet || (git commit -m "update posted videos" && git pull --rebase && git push)

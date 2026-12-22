@@ -11,13 +11,13 @@
 1. cron-job.org প্রতি ১০ মিনিটে GitHub Actions চালু করে
 2. স্ক্রিপ্ট আপনার চ্যানেলের RSS ফিডে নতুন ভিডিও খোঁজে
 3. পেলে `yt-dlp` দিয়ে নামায়, Facebook Graph API দিয়ে পেজে আপলোড করে
-4. ভিডিওর ID `posted.json`-এ লিখে রাখে, তাই একই ভিডিও দুইবার যায় না
+4. ভিডিওর ID `json/posted.json`-এ লিখে রাখে, তাই একই ভিডিও দুইবার যায় না
 5. প্রথমবার চালালে পুরোনো ভিডিও আপলোড হয় না, শুধু "দেখা হয়েছে" ধরা হয়। আর শুধু শেষ ৭২ ঘণ্টার ভিডিও আপলোড হয়
 
 ## সেটআপ
 
 ### ১. এই রিপো কপি করুন
-**Use this template → Create a new repository** (পাবলিক বা প্রাইভেট, দুটোই চলে)। কপিতে `posted.json` ফাইল থাকলে সেটা মুছে ফেলুন।
+**Use this template → Create a new repository** (পাবলিক বা প্রাইভেট, দুটোই চলে)। কপিতে `json/posted.json` ফাইল থাকলে সেটা মুছে ফেলুন।
 
 ### ২. GitHub Secrets
 আপনার রিপো → Settings → Secrets and variables → Actions → **Secrets** → New repository secret
@@ -62,7 +62,7 @@ GitHub-এর নিজস্ব শিডিউল অনির্ভরযো�
 - **Test run** দিন, `204 No Content` এলে সফল। তারপর **Create**
 
 ### ৫. প্রথমবার চালান
-Actions → Publish to Facebook → **Run workflow**। প্রথমবার কিছু আপলোড হবে না, শুধু `posted.json` তৈরি হবে।
+Actions → Publish to Facebook → **Run workflow**। প্রথমবার কিছু আপলোড হবে না, শুধু `json/posted.json` তৈরি হবে।
 
 ## YouTube "Sign in to confirm you're not a bot" এরর
 GitHub-এর সার্ভার থেকে YouTube মাঝে মাঝে ডাউনলোড আটকায়। সমাধান: কুকিজ।
@@ -93,10 +93,10 @@ Automatically uploads your new YouTube videos (video, title, description, thumbn
 
 > ⚠️ **Use only for videos from your own channel.** YouTube's terms restrict downloading content. You are responsible for how you use this.
 
-**How it works:** cron-job.org triggers the workflow every 10 minutes → the script checks your channel's RSS feed → new videos are downloaded with `yt-dlp` and uploaded through the Facebook Graph API → the video ID is saved in `posted.json` so nothing is posted twice. The first run only marks existing videos as seen. Only videos from the last 72 hours are uploaded.
+**How it works:** cron-job.org triggers the workflow every 10 minutes → the script checks your channel's RSS feed → new videos are downloaded with `yt-dlp` and uploaded through the Facebook Graph API → the video ID is saved in `json/posted.json` so nothing is posted twice. The first run only marks existing videos as seen. Only videos from the last 72 hours are uploaded.
 
 **Setup**
-1. **Use this template** to create your own repo. Delete `posted.json` if present.
+1. **Use this template** to create your own repo. Delete `json/posted.json` if present.
 2. Add Secrets: `YT_CHANNEL_ID`, `FB_PAGE_ID`, `FB_PAGE_TOKEN`, optional `YT_COOKIES`. Never put tokens in code, only in Secrets.
 3. Create a Meta app (use case: *Manage everything on your Page*) with `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`. Generate a user token in Graph API Explorer, extend it in the Access Token Debugger, call `me/accounts`, and use the page `id` and `access_token`. The page token should show **Expires: Never**.
 4. GitHub's own schedule is unreliable. Create a fine-grained GitHub token (this repo only, *Actions: Read and write*), then a cron-job.org job: `POST https://api.github.com/repos/USER/REPO/actions/workflows/publish.yml/dispatches`, every 10 minutes, headers `Authorization: Bearer <token>`, `Accept: application/vnd.github+json`, `User-Agent: cronjob`, `Content-Type: application/json`, body `{"ref":"main"}`. Expect `204`.

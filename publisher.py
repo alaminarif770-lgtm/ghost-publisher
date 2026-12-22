@@ -15,8 +15,8 @@ import yt_dlp
 
 # (name, secret prefix, state file)
 CHANNELS = [
-    ("MONER BHOY", "", "posted.json"),
-    ("Ungrow Gamer", "GAME_", "posted_game.json"),
+    ("MONER BHOY", "", "json/posted.json"),
+    ("Ungrow Gamer", "GAME_", "json/posted_game.json"),
 ]
 GRAPH_VERSION = os.environ.get("FB_GRAPH_VERSION", "v21.0")
 MAX_AGE_HOURS = int(os.environ.get("MAX_AGE_HOURS", "72"))
@@ -72,6 +72,7 @@ def load_state(state):
 
 
 def save_state(state, ids):
+    state.parent.mkdir(exist_ok=True)
     state.write_text(json.dumps({"ids": ids[-200:]}, indent=2))
 
 
