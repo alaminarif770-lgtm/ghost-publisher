@@ -1,105 +1,98 @@
 # ghost-publisher
 
-**বাংলা | [English](#english)**
+YouTube-এ নতুন ভিডিও পাবলিশ হলে সেটা নিজে থেকে Facebook পেজে আপলোড করে।
 
-আপনার YouTube চ্যানেলে নতুন ভিডিও পাবলিশ হলে সেটা (ভিডিও, টাইটেল, ডেসক্রিপশন, থাম্বনেইল) অটোমেটিক আপনার Facebook পেজে আপলোড করে। সম্পূর্ণ ফ্রি, GitHub Actions দিয়ে চলে। কোনো সার্ভার লাগে না।
+*English: automatically re-uploads new videos from your own YouTube channels to your Facebook Pages using GitHub Actions.*
 
-> ⚠️ **শুধু নিজের চ্যানেলের ভিডিওর জন্য ব্যবহার করুন।** অন্যের ভিডিও আপলোড করবেন না। YouTube-এর নীতিতে ডাউনলোড নিয়ে বিধিনিষেধ আছে, ব্যবহারের দায়িত্ব আপনার।
+> ⚠️ শুধু নিজের চ্যানেলের ভিডিওর জন্য।
+
+| YouTube চ্যানেল | Facebook পেজ | Secret-এর শুরু | তালিকার ফাইল |
+|---|---|---|---|
+| MONER BHOY | MONER BHOY | (কিছু নেই) | `json/posted.json` |
+| Ungrow Gamer | Ungrow Gamer | `GAME_` | `json/posted_game.json` |
 
 ## কীভাবে কাজ করে
 
-1. cron-job.org প্রতি ১০ মিনিটে GitHub Actions চালু করে
-2. স্ক্রিপ্ট আপনার চ্যানেলের RSS ফিডে নতুন ভিডিও খোঁজে
-3. পেলে `yt-dlp` দিয়ে নামায়, Facebook Graph API দিয়ে পেজে আপলোড করে
-4. ভিডিওর ID `json/posted.json`-এ লিখে রাখে, তাই একই ভিডিও দুইবার যায় না
-5. প্রথমবার চালালে পুরোনো ভিডিও আপলোড হয় না, শুধু "দেখা হয়েছে" ধরা হয়। আর শুধু শেষ ৭২ ঘণ্টার ভিডিও আপলোড হয়
+1. **চালু করা:** cron-job.org প্রতি ১০ মিনিটে GitHub Actions চালু করে।
+2. **নতুন ভিডিও খোঁজা:** YouTube API key (`YT_API_KEY`) দিয়ে প্রতি চ্যানেলের শেষ ১৫টা আপলোড দেখে।
+3. **ডাউনলোড:** `yt-dlp` আর `ffmpeg` দিয়ে, কুকিজ (`YT_COOKIES`) ব্যবহার করে। API key দিয়ে ডাউনলোড হয় না।
+4. **আপলোড:** Facebook Graph API দিয়ে ভিডিও, টাইটেল, ডেসক্রিপশন, থাম্বনেইল যায়।
+5. **মনে রাখা:** ভিডিওর ID `json` ফোল্ডারে লিখে রাখে, তাই আবার যায় না।
 
-## সেটআপ
+নিয়ম:
+- নতুন চ্যানেলের প্রথম রানে কিছু আপলোড হয় না, পুরোনো ভিডিও "দেখা হয়েছে" ধরা হয়।
+- ৭২ ঘণ্টার বেশি পুরোনো ভিডিও আপলোড হয় না।
+- লাইভ চলার সময় আপলোড হয় না, শেষ হওয়ার পরে চেষ্টা করে।
+- আপলোড ব্যর্থ হলে পরের রানে আবার চেষ্টা করে।
 
-### ১. এই রিপো কপি করুন
-**Use this template → Create a new repository** (পাবলিক বা প্রাইভেট, দুটোই চলে)। কপিতে `json/posted.json` ফাইল থাকলে সেটা মুছে ফেলুন।
+## ভুল পেজে যাবে না কেন
 
-### ২. GitHub Secrets
-আপনার রিপো → Settings → Secrets and variables → Actions → **Secrets** → New repository secret
+প্রতিটা চ্যানেলের পেজ ID, token আর তালিকা আলাদা। আপলোডের আগে কোড মিলিয়ে দেখে token-টা ওই পেজ ID-রই কিনা।
 
-| Name | Value |
+**তবে** কোন চ্যানেল কোন পেজে যাবে সেটা Secret থেকেই ঠিক হয়। `GAME_YT_CHANNEL_ID`-তে ভুল চ্যানেল বসালে কোড ধরতে পারবে না।
+
+## GitHub Secrets
+
+Settings → Secrets and variables → Actions → **Secrets** ট্যাব (Variables নয়)।
+
+| নাম | কী বসবে |
 |---|---|
-| `YT_CHANNEL_ID` | চ্যানেল ID, `UC` দিয়ে শুরু ২৪ অক্ষর (YouTube Studio → Settings → Channel → Advanced settings) |
-| `FB_PAGE_ID` | Facebook পেজের ID (শুধু সংখ্যা) |
-| `FB_PAGE_TOKEN` | Page Access Token (নিচে দেখুন) |
-| `YT_COOKIES` | ঐচ্ছিক, YouTube "not a bot" এরর দিলে (নিচে দেখুন) |
+| `YT_CHANNEL_ID`, `GAME_YT_CHANNEL_ID` | `UC...` চ্যানেল ID ([এখানে](https://www.youtube.com/account_advanced)) |
+| `FB_PAGE_ID`, `GAME_FB_PAGE_ID` | পেজের ID (সংখ্যা) |
+| `FB_PAGE_TOKEN`, `GAME_FB_PAGE_TOKEN` | পেজ token |
+| `YT_API_KEY` | YouTube API key |
+| `YT_COOKIES` | YouTube কুকিজ (সেকেন্ডারি অ্যাকাউন্টের) |
 
-**কখনো token বা cookies কোডে বা কোনো ফাইলে লিখবেন না, শুধু Secrets-এ রাখবেন।**
+সেভ করা Secret আর দেখা যায় না। হারালে নতুন বানিয়ে বসাও। **কোনো token, key বা কুকিজ ফাইলে বা চ্যাটে লিখো না।**
 
-### ৩. Facebook Page Token
-1. developers.facebook.com → My Apps → Create App → Business → use case: **Manage everything on your Page**
-2. App → Use cases → Customize: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts` যোগ করুন
-3. Tools → **Graph API Explorer**: আপনার App সিলেক্ট করুন, তিনটা permission দিন, **Generate Access Token** চাপুন, আপনার পেজ সিলেক্ট করে অনুমতি দিন
-4. Tools → **Access Token Debugger**: token পেস্ট করে Debug দিন, নিচে **Extend Access Token** চাপুন
-5. বড় token দিয়ে Graph API Explorer-এ `me/accounts` কল করুন। পেজের `id` হবে `FB_PAGE_ID`, `access_token` হবে `FB_PAGE_TOKEN`
-6. Debugger-এ Page token দিয়ে দেখুন **Expires: Never** লেখা আছে কি না
+## Facebook token নতুন করে বানানো
 
-App "Unpublished" থাকলেও চলবে, আপনি নিজের পেজের অ্যাডমিন হলে।
+1. [Graph API Explorer](https://developers.facebook.com/tools/explorer/) → Meta App: `bhoot-control`, User or Page: **User Token**।
+2. Permission: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`।
+3. **Generate Access Token** → পপআপে **সব পেজে** টিক।
+4. [Token Debugger](https://developers.facebook.com/tools/debug/accesstoken/) → token পেস্ট → Debug → **Extend Access Token** → বড় token কপি।
+5. Explorer-এ বড় token বসিয়ে `me/accounts` → Submit। দুটো পেজ আসবে।
+6. **User or Page** থেকে পেজ বাছো → কপি আইকন। Debugger-এ **Expires: Never** দেখে Secret-এ বসাও।
 
-### ৪. cron-job.org দিয়ে প্রতি ১০ মিনিটে চালু করা
-GitHub-এর নিজস্ব শিডিউল অনির্ভরযোগ্য (দেরি করে বা বাদ দেয়), তাই বাইরের ফ্রি সার্ভিস ব্যবহার করুন।
+একটাই পেজ এলে: [Business integrations](https://www.facebook.com/settings?tab=business_tools) → `bhoot-control` → View and edit → সব পেজে টিক। Remove করলে সব পেজের token নতুন করে বানাতে হবে।
 
-**ক) GitHub token:** Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate
-- Repository access: **Only select repositories** → এই রিপো
-- Repository permissions: **Actions → Read and write**
-- তৈরি হলে `github_pat_...` token কপি করুন
+## YouTube API key
 
-**খ) cron-job.org:** ফ্রি অ্যাকাউন্ট খুলে **Create cronjob**
-- URL: `https://api.github.com/repos/আপনার-ইউজারনেম/আপনার-রিপো/actions/workflows/publish.yml/dispatches`
-- Schedule: every 10 minutes
-- Advanced → Request method: **POST**
-- Headers:
-  - `Authorization` = `Bearer আপনার_github_pat_token`
-  - `Accept` = `application/vnd.github+json`
-  - `User-Agent` = `cronjob`
-  - `Content-Type` = `application/json`
-- Request body: `{"ref":"main"}`
-- **Test run** দিন, `204 No Content` এলে সফল। তারপর **Create**
+1. [প্রজেক্ট](https://console.cloud.google.com/projectcreate) বানাও।
+2. [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com) → Enable।
+3. [Credentials](https://console.cloud.google.com/apis/credentials) → Create credentials → API key → Show key।
 
-### ৫. প্রথমবার চালান
-Actions → Publish to Facebook → **Run workflow**। প্রথমবার কিছু আপলোড হবে না, শুধু `json/posted.json` তৈরি হবে।
+## কুকিজ
 
-## YouTube "Sign in to confirm you're not a bot" এরর
-GitHub-এর সার্ভার থেকে YouTube মাঝে মাঝে ডাউনলোড আটকায়। সমাধান: কুকিজ।
-1. একটা **আলাদা (সেকেন্ডারি) Google অ্যাকাউন্ট** দিয়ে ব্রাউজারের প্রাইভেট উইন্ডোতে YouTube-এ লগইন করুন
-2. কুকিজ এক্সটেনশন দিয়ে youtube.com-এর কুকিজ এক্সপোর্ট করুন (JSON বা Netscape txt, দুটোই চলে)
-3. ফাইলের পুরো লেখা `YT_COOKIES` Secret-এ বসান
-4. প্রাইভেট উইন্ডো বন্ধ করে দিন
+সেকেন্ডারি Google অ্যাকাউন্টে প্রাইভেট উইন্ডো থেকে YouTube-এ লগইন করো, কুকিজ এক্সটেনশন দিয়ে এক্সপোর্ট করো (JSON বা txt), পুরো লেখা `YT_COOKIES`-এ বসাও, উইন্ডো বন্ধ করো।
 
-কুকিজে অ্যাকাউন্টের অ্যাক্সেস থাকে, তাই মূল অ্যাকাউন্টের কুকিজ দেবেন না।
+## cron-job.org
+
+1. GitHub → Settings → Developer settings → Fine-grained tokens: শুধু এই রিপো, **Actions: Read and write**।
+2. [cron-job.org](https://cron-job.org) → Create cronjob, প্রতি ১০ মিনিটে:
+   - URL: `https://api.github.com/repos/alaminarif770-lgtm/ghost-publisher/actions/workflows/publish.yml/dispatches`
+   - Method: `POST`, Body: `{"ref":"main"}`
+   - Headers: `Authorization: Bearer <GitHub token>`, `Accept: application/vnd.github+json`, `User-Agent: cronjob`, `Content-Type: application/json`
+3. Test run-এ `204` এলে ঠিক আছে।
+
+## নতুন আরেকটা চ্যানেল যোগ করা
+
+1. `publisher.py`-র `CHANNELS` তালিকায় একটা লাইন যোগ করো (নাম, Secret-এর শুরু, তালিকার ফাইল)।
+2. `publish.yml`-এ ওই শুরুর তিনটা Secret-এর লাইন যোগ করো, আর `Save state` ধাপে নতুন ফাইলের নাম দাও।
+3. তিনটা Secret বসাও।
 
 ## সমস্যা হলে
-| সমস্যা | কারণ |
+
+Actions → লাল রান → publish → **Run publisher** খোলো।
+
+| লগে লেখা | করণীয় |
 |---|---|
-| `channel_id=` খালি, 404 | `YT_CHANNEL_ID` Secret ভুল বা বসেনি |
-| `ffmpeg is not installed` | workflow-তে Install ffmpeg ধাপ নেই |
-| "not a bot" | `YT_COOKIES` দিন |
-| Facebook error 190/200 | `FB_PAGE_TOKEN` মেয়াদ শেষ বা permission নেই, নতুন বানান |
-| শিডিউল রান আসছে না | cron-job.org-র জব চালু আছে কি না, GitHub token ঠিক আছে কি না দেখুন |
+| `page token rejected` / code 190 | নতুন পেজ token বানাও |
+| `does not match the page ID` | ওই পেজের ID আর token মিলিয়ে বসাও |
+| `Sign in to confirm you're not a bot` | নতুন কুকিজ বসাও |
+| `YouTube API 400/403` | API key বা API Enable আছে কিনা দেখো |
+| `503` | সাধারণত সাময়িক, পরের রান দেখো |
+| `skipped, missing secrets` | লগে যে Secret-এর নাম আছে সেটা বসাও |
+| নতুন কোনো রানই আসছে না | cron-job.org আর GitHub token দেখো |
 
-ফেল করলে GitHub আপনাকে ইমেইল দেবে, আর পরের রানে আবার চেষ্টা করবে।
-
----
-
-<a name="english"></a>
-## English
-
-Automatically uploads your new YouTube videos (video, title, description, thumbnail) to your Facebook Page. Free, runs on GitHub Actions, no server needed.
-
-> ⚠️ **Use only for videos from your own channel.** YouTube's terms restrict downloading content. You are responsible for how you use this.
-
-**How it works:** cron-job.org triggers the workflow every 10 minutes → the script checks your channel's RSS feed → new videos are downloaded with `yt-dlp` and uploaded through the Facebook Graph API → the video ID is saved in `json/posted.json` so nothing is posted twice. The first run only marks existing videos as seen. Only videos from the last 72 hours are uploaded.
-
-**Setup**
-1. **Use this template** to create your own repo. Delete `json/posted.json` if present.
-2. Add Secrets: `YT_CHANNEL_ID`, `FB_PAGE_ID`, `FB_PAGE_TOKEN`, optional `YT_COOKIES`. Never put tokens in code, only in Secrets.
-3. Create a Meta app (use case: *Manage everything on your Page*) with `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`. Generate a user token in Graph API Explorer, extend it in the Access Token Debugger, call `me/accounts`, and use the page `id` and `access_token`. The page token should show **Expires: Never**.
-4. GitHub's own schedule is unreliable. Create a fine-grained GitHub token (this repo only, *Actions: Read and write*), then a cron-job.org job: `POST https://api.github.com/repos/USER/REPO/actions/workflows/publish.yml/dispatches`, every 10 minutes, headers `Authorization: Bearer <token>`, `Accept: application/vnd.github+json`, `User-Agent: cronjob`, `Content-Type: application/json`, body `{"ref":"main"}`. Expect `204`.
-5. Run the workflow once manually (Actions → Run workflow).
-
-**"Sign in to confirm you're not a bot":** add `YT_COOKIES` from a separate secondary Google account, exported from a private browser window.
+`json` ফোল্ডারের ফাইল মুছবে না। মুছলে প্রথম রানের মতো তখনকার সব ভিডিও "দেখা হয়েছে" ধরা হবে। আবার, রান মাঝপথে থেমে ID লেখা না হলে কোনো ভিডিও দুইবার যেতে পারে, তেমন হলে পেজ থেকে একটা ডিলিট করো।
