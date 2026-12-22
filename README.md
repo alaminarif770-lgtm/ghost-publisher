@@ -56,6 +56,10 @@ Settings → Secrets and variables → Actions → **Secrets** ট্যাব (
 
 একটাই পেজ এলে: [Business integrations](https://www.facebook.com/settings?tab=business_tools) → `bhoot-control` → View and edit → সব পেজে টিক। Remove করলে সব পেজের token নতুন করে বানাতে হবে।
 
+## Facebook অ্যাপ অবশ্যই Published রাখতে হবে
+
+Unpublished (Development) অবস্থায় আপলোড করা ভিডিও বাইরের মানুষ দেখতে পায় না, ভিউ ০ থাকে। App settings → Basic-এ Privacy policy URL ([PRIVACY.md](PRIVACY.md)-র লিংক) দাও, তারপর বাঁ মেনুর **Publish**।
+
 ## YouTube API key
 
 1. [প্রজেক্ট](https://console.cloud.google.com/projectcreate) বানাও।
