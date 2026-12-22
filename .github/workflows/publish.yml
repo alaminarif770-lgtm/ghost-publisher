@@ -59,6 +59,9 @@ jobs:
           YT_CHANNEL_ID: ${{ secrets.YT_CHANNEL_ID }}
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+          GAME_YT_CHANNEL_ID: ${{ secrets.GAME_YT_CHANNEL_ID }}
+          GAME_FB_PAGE_ID: ${{ secrets.GAME_FB_PAGE_ID }}
+          GAME_FB_PAGE_TOKEN: ${{ secrets.GAME_FB_PAGE_TOKEN }}
         run: python publisher.py
 
       - name: Save state
@@ -66,5 +69,7 @@ jobs:
         run: |
           git config user.name "ghost-publisher[bot]"
           git config user.email "actions@users.noreply.github.com"
-          git add posted.json
+          for f in posted.json posted_game.json; do
+            if [ -f "$f" ]; then git add "$f"; fi
+          done
           git diff --cached --quiet || (git commit -m "update posted videos" && git pull --rebase && git push)

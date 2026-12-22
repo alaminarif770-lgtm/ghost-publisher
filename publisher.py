@@ -1,4 +1,7 @@
-"""YouTube -> Facebook Page auto publisher (MONER BHOY)."""
+"""YouTube -> Facebook Page auto publisher (MONER BHOY + Ungrow Gamer).
+
+Each channel has its own page, token and state file, so videos never cross over.
+"""
 import datetime as dt
 import json
 import os
@@ -10,16 +13,16 @@ from pathlib import Path
 import requests
 import yt_dlp
 
-CHANNEL_ID = os.environ["YT_CHANNEL_ID"]
-PAGE_ID = os.environ["FB_PAGE_ID"]
-PAGE_TOKEN = os.environ["FB_PAGE_TOKEN"]
+# (name, secret prefix, state file)
+CHANNELS = [
+    ("MONER BHOY", "", "posted.json"),
+    ("Ungrow Gamer", "GAME_", "posted_game.json"),
+]
 GRAPH_VERSION = os.environ.get("FB_GRAPH_VERSION", "v21.0")
 MAX_AGE_HOURS = int(os.environ.get("MAX_AGE_HOURS", "72"))
 
-STATE = Path("posted.json")
 WORK = Path("work")
 CHUNK = 20 * 1024 * 1024
-GRAPH = f"https://graph-video.facebook.com/{GRAPH_VERSION}/{PAGE_ID}/videos"
 
 NS = {
     "a": "http://www.w3.org/2005/Atom",
@@ -27,8 +30,8 @@ NS = {
 }
 
 
-def fetch_feed():
-    url = f"https://www.youtube.com/feeds/videos.xml?channel_id={CHANNEL_ID}"
+def fetch_feed(channel_id):
+    url = f"https://www.youtube.com/feeds/videos.xml?channel_id={channel_id}"
     r = requests.get(url, timeout=30)
     r.raise_for_status()
     root = ET.fromstring(r.content)
@@ -42,12 +45,12 @@ def fetch_feed():
     return videos
 
 
-def load_state():
-    return json.loads(STATE.read_text())["ids"] if STATE.exists() else None
+def load_state(state):
+    return json.loads(state.read_text())["ids"] if state.exists() else None
 
 
-def save_state(ids):
-    STATE.write_text(json.dumps({"ids": ids[-200:]}, indent=2))
+def save_state(state, ids):
+    state.write_text(json.dumps({"ids": ids[-200:]}, indent=2))
 
 
 def download(video_id):
@@ -62,8 +65,13 @@ def download(video_id):
     }
     if Path("cookies.txt").exists():
         opts["cookiefile"] = "cookies.txt"
+    url = f"https://www.youtube.com/watch?v={video_id}"
+    with yt_dlp.YoutubeDL({**opts, "ignore_no_formats_error": True}) as ydl:
+        status = ydl.extract_info(url, download=False).get("live_status")
+    if status in ("is_live", "is_upcoming", "post_live"):
+        return None  # try again after the stream has finished
     with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=True)
+        info = ydl.extract_info(url, download=True)
     return WORK / f"{video_id}.mp4", info["title"], info.get("description") or ""
 
 
@@ -77,10 +85,21 @@ def get_thumbnail(video_id):
     return None
 
 
-def fb_post(data=None, files=None, tries=3):
+def check_token(page_id, token):
+    """Stop unless the token really belongs to this page."""
+    r = requests.get(f"https://graph.facebook.com/{GRAPH_VERSION}/me",
+                     params={"fields": "id,name"},
+                     headers={"Authorization": f"Bearer {token}"}, timeout=30)
+    if r.status_code != 200:
+        raise RuntimeError(f"page token rejected: {r.text[:300]}")
+    if r.json().get("id") != page_id:
+        raise RuntimeError("page token does not match the page ID, nothing uploaded")
+
+
+def fb_post(url, data=None, files=None, tries=3):
     for i in range(tries):
         try:
-            r = requests.post(GRAPH, data=data, files=files, timeout=600)
+            r = requests.post(url, data=data, files=files, timeout=600)
             if r.status_code == 200:
                 return r.json()
             err = r.text
@@ -91,9 +110,10 @@ def fb_post(data=None, files=None, tries=3):
     raise RuntimeError("Facebook request failed")
 
 
-def upload_to_facebook(path, title, description, thumb):
+def upload_to_facebook(page_id, token, path, title, description, thumb):
+    url = f"https://graph-video.facebook.com/{GRAPH_VERSION}/{page_id}/videos"
     size = path.stat().st_size
-    start = fb_post({"upload_phase": "start", "file_size": size, "access_token": PAGE_TOKEN})
+    start = fb_post(url, {"upload_phase": "start", "file_size": size, "access_token": token})
     session = start["upload_session_id"]
     s, e = int(start["start_offset"]), int(start["end_offset"])
 
@@ -102,8 +122,9 @@ def upload_to_facebook(path, title, description, thumb):
             f.seek(s)
             chunk = f.read(e - s)
             res = fb_post(
+                url,
                 {"upload_phase": "transfer", "upload_session_id": session,
-                 "start_offset": s, "access_token": PAGE_TOKEN},
+                 "start_offset": s, "access_token": token},
                 files={"video_file_chunk": ("chunk", chunk)},
             )
             s, e = int(res["start_offset"]), int(res["end_offset"])
@@ -114,47 +135,74 @@ def upload_to_facebook(path, title, description, thumb):
         "upload_session_id": session,
         "title": title[:255],
         "description": description,
-        "access_token": PAGE_TOKEN,
+        "access_token": token,
     }
     files = {"thumb": ("thumb.jpg", thumb.read_bytes(), "image/jpeg")} if thumb else None
-    res = fb_post(data, files=files)
+    res = fb_post(url, data, files=files)
     if not res.get("success"):
         raise RuntimeError(f"finish failed: {res}")
 
 
-def main():
-    feed = fetch_feed()
-    ids = load_state()
+def run_channel(channel_id, page_id, token, state):
+    """Check one channel and upload its new videos to its own page."""
+    check_token(page_id, token)
+    feed = fetch_feed(channel_id)
+    ids = load_state(state)
 
     if ids is None:  # first run: don't upload old videos
-        save_state([v["id"] for v in feed])
+        save_state(state, [v["id"] for v in feed])
         print("First run: marked existing videos as seen. Nothing uploaded.")
-        return
+        return True
 
     now = dt.datetime.now(dt.timezone.utc)
-    failed = False
+    ok = True
     for v in feed:
         if v["id"] in ids:
             continue
         age_h = (now - v["published"]).total_seconds() / 3600
         if age_h > MAX_AGE_HOURS:
             ids.append(v["id"])
-            save_state(ids)
+            save_state(state, ids)
             continue
         print(f"New video: {v['id']}")
         try:
-            path, title, desc = download(v["id"])
+            result = download(v["id"])
+            if result is None:
+                print("  live or upcoming, will check again later")
+                continue
+            path, title, desc = result
             thumb = get_thumbnail(v["id"])
-            upload_to_facebook(path, title, desc, thumb)
+            upload_to_facebook(page_id, token, path, title, desc, thumb)
             ids.append(v["id"])
-            save_state(ids)
+            save_state(state, ids)
             print(f"  done: {title}")
         except Exception as ex:
-            failed = True
+            ok = False
             print(f"  FAILED: {ex}")
         finally:
             for p in WORK.glob(f"{v['id']}.*"):
                 p.unlink(missing_ok=True)
+    return ok
+
+
+def main():
+    failed = False
+    for name, prefix, state in CHANNELS:
+        print(f"== {name} ==")
+        keys = [prefix + k for k in ("YT_CHANNEL_ID", "FB_PAGE_ID", "FB_PAGE_TOKEN")]
+        values = [os.environ.get(k, "").strip() for k in keys]
+        missing = [k for k, val in zip(keys, values) if not val]
+        if missing:
+            print(f"  skipped, missing secrets: {', '.join(missing)}")
+            # the main channel must always be configured
+            failed = failed or not prefix
+            continue
+        try:
+            if not run_channel(*values, Path(state)):
+                failed = True
+        except Exception as ex:  # one channel must not block the other
+            failed = True
+            print(f"  FAILED: {ex}")
     if failed:
         sys.exit(1)
 
