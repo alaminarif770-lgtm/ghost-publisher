@@ -5,6 +5,7 @@ Each channel has its own page, token and state file, so videos never cross over.
 import datetime as dt
 import json
 import os
+import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
@@ -74,6 +75,50 @@ def load_state(state):
 def save_state(state, ids):
     state.parent.mkdir(exist_ok=True)
     state.write_text(json.dumps({"ids": ids[-200:]}, indent=2))
+
+
+def git(*args):
+    who = ["-c", "user.name=ghost-publisher[bot]", "-c", "user.email=actions@users.noreply.github.com"]
+    subprocess.run(["git", *who, *args], check=True, timeout=120)
+
+
+def commit_and_push(state, message):
+    git("add", str(state))
+    git("commit", "-q", "-m", message)
+    try:
+        git("push", "-q")
+    except Exception:
+        git("reset", "-q", "HEAD~1")
+        raise
+
+
+def claim(state, video_id):
+    """Write the ID to GitHub BEFORE uploading, so no other run can upload it too.
+
+    Returns False if it is already listed. Raises if it cannot be saved (then nothing is uploaded).
+    """
+    git("pull", "-q", "--rebase", "--autostash")
+    ids = load_state(state)
+    if video_id in ids:
+        return False
+    save_state(state, ids + [video_id])
+    try:
+        commit_and_push(state, f"claim {video_id}")
+    except Exception:
+        save_state(state, ids)
+        raise
+    return True
+
+
+def release(state, video_id):
+    """The upload surely did not happen: remove the ID so a later run tries again."""
+    git("pull", "-q", "--rebase", "--autostash")
+    save_state(state, [i for i in load_state(state) if i != video_id])
+    commit_and_push(state, f"release {video_id}")
+
+
+class MaybePublished(RuntimeError):
+    """The last step failed, so Facebook may or may not have the video."""
 
 
 def download(video_id):
@@ -161,9 +206,13 @@ def upload_to_facebook(page_id, token, path, title, description, thumb):
         "access_token": token,
     }
     files = {"thumb": ("thumb.jpg", thumb.read_bytes(), "image/jpeg")} if thumb else None
-    res = fb_post(url, data, files=files)
+    # this step publishes the video: send it once, never retry
+    try:
+        res = fb_post(url, data, files=files, tries=1)
+    except Exception as ex:
+        raise MaybePublished(str(ex)) from ex
     if not res.get("success"):
-        raise RuntimeError(f"finish failed: {res}")
+        raise MaybePublished(f"finish failed: {res}")
 
 
 def run_channel(channel_id, page_id, token, state):
@@ -188,6 +237,7 @@ def run_channel(channel_id, page_id, token, state):
             save_state(state, ids)
             continue
         print(f"New video: {v['id']}")
+        claimed = False
         try:
             result = download(v["id"])
             if result is None:
@@ -195,13 +245,23 @@ def run_channel(channel_id, page_id, token, state):
                 continue
             path, title, desc = result
             thumb = get_thumbnail(v["id"])
+            claimed = claim(state, v["id"])
+            ids = load_state(state)
+            if not claimed:
+                print("  already handled by another run, skipped")
+                continue
             upload_to_facebook(page_id, token, path, title, desc, thumb)
-            ids.append(v["id"])
-            save_state(state, ids)
             print(f"  done: {title}")
+        except MaybePublished as ex:
+            ok = False
+            print(f"  FAILED at the last step: {ex}")
+            print("  Will NOT upload again. Check the Facebook page for this video.")
         except Exception as ex:
             ok = False
             print(f"  FAILED: {ex}")
+            if claimed:
+                release(state, v["id"])
+                ids = load_state(state)
         finally:
             for p in WORK.glob(f"{v['id']}.*"):
                 p.unlink(missing_ok=True)
