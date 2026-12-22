@@ -30,7 +30,29 @@ NS = {
 }
 
 
+def fetch_from_api(channel_id, key):
+    """Latest uploads through the official YouTube Data API."""
+    r = requests.get(
+        "https://www.googleapis.com/youtube/v3/playlistItems",
+        params={"part": "contentDetails", "maxResults": 15,
+                "playlistId": "UU" + channel_id[2:]},  # the channel's uploads list
+        headers={"X-goog-api-key": key}, timeout=30)
+    if r.status_code != 200:
+        raise RuntimeError(f"YouTube API {r.status_code}: {r.text[:300]}")
+    videos = [
+        {"id": i["contentDetails"]["videoId"],
+         "published": dt.datetime.fromisoformat(i["contentDetails"]["videoPublishedAt"])}
+        for i in r.json()["items"]
+        if "videoPublishedAt" in i["contentDetails"]  # not set for private videos
+    ]
+    videos.sort(key=lambda v: v["published"])  # oldest first
+    return videos
+
+
 def fetch_feed(channel_id):
+    key = os.environ.get("YT_API_KEY", "").strip()
+    if key:
+        return fetch_from_api(channel_id, key)
     url = f"https://www.youtube.com/feeds/videos.xml?channel_id={channel_id}"
     r = requests.get(url, timeout=30)
     r.raise_for_status()
