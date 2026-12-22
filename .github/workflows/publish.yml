@@ -18,6 +18,9 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+        with:
+          # a queued run must read the latest posted lists, not the ones from when it was triggered
+          ref: ${{ github.ref_name }}
 
       - uses: actions/setup-python@v5
         with:
