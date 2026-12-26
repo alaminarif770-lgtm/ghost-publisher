@@ -31,8 +31,20 @@ jobs:
         with:
           deno-version: v2.x
 
+      # A ready-made build from GitHub (seconds). The Ubuntu servers sometimes needed 30-65 minutes; they are only the spare way now.
       - name: Install ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        timeout-minutes: 15
+        run: |
+          URL="https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz"
+          mkdir -p "$RUNNER_TEMP/ff"
+          if curl -fsSL --retry 2 --connect-timeout 15 --max-time 150 "$URL" -o "$RUNNER_TEMP/ff.tar.xz" \
+             && tar -xJf "$RUNNER_TEMP/ff.tar.xz" -C "$RUNNER_TEMP/ff" --strip-components=1 \
+             && "$RUNNER_TEMP/ff/bin/ffmpeg" -version | head -1 && "$RUNNER_TEMP/ff/bin/ffprobe" -version | head -1; then
+            echo "$RUNNER_TEMP/ff/bin" >> "$GITHUB_PATH"
+          else
+            echo "GitHub build not available, using apt"
+            sudo apt-get update && sudo apt-get install -y ffmpeg
+          fi
 
       - run: pip install -U -r requirements.txt
 

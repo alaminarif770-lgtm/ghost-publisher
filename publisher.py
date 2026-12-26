@@ -21,6 +21,8 @@ CHANNELS = [
 ]
 GRAPH_VERSION = os.environ.get("FB_GRAPH_VERSION", "v21.0")
 MAX_AGE_HOURS = int(os.environ.get("MAX_AGE_HOURS", "72"))
+# YouTube makes the small copies first. Wait for the 1080p copy, but never longer than this.
+HD_WAIT_HOURS = float(os.environ.get("HD_WAIT_HOURS", "2"))
 
 WORK = Path("work")
 CHUNK = 20 * 1024 * 1024
@@ -121,7 +123,15 @@ class MaybePublished(RuntimeError):
     """The last step failed, so Facebook may or may not have the video."""
 
 
-def download(video_id):
+def best_quality(info):
+    """Short side of the sharpest copy YouTube has now (1080 = full HD, also for upright videos)."""
+    sides = [min(f["width"], f["height"]) for f in info.get("formats") or []
+             if f.get("width") and f.get("height") and f.get("vcodec") not in (None, "none")]
+    return max(sides, default=0)
+
+
+def download(video_id, age_h):
+    """Returns (path, title, description), or a text that says why it must wait."""
     WORK.mkdir(exist_ok=True)
     opts = {
         "format": "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b",
@@ -135,11 +145,15 @@ def download(video_id):
         opts["cookiefile"] = "cookies.txt"
     url = f"https://www.youtube.com/watch?v={video_id}"
     with yt_dlp.YoutubeDL({**opts, "ignore_no_formats_error": True}) as ydl:
-        status = ydl.extract_info(url, download=False).get("live_status")
-    if status in ("is_live", "is_upcoming", "post_live"):
-        return None  # try again after the stream has finished
+        info = ydl.extract_info(url, download=False)
+    if info.get("live_status") in ("is_live", "is_upcoming", "post_live"):
+        return "live or upcoming"  # try again after the stream has finished
+    quality = best_quality(info)
+    if quality < 1080 and age_h < HD_WAIT_HOURS:
+        return f"HD copy not ready yet (best is {quality}p)"
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=True)
+    print(f"  quality: {info.get('width')}x{info.get('height')} {info.get('vcodec')}")
     return WORK / f"{video_id}.mp4", info["title"], info.get("description") or ""
 
 
@@ -239,9 +253,9 @@ def run_channel(channel_id, page_id, token, state):
         print(f"New video: {v['id']}")
         claimed = False
         try:
-            result = download(v["id"])
-            if result is None:
-                print("  live or upcoming, will check again later")
+            result = download(v["id"], age_h)
+            if isinstance(result, str):
+                print(f"  {result}, will check again later")
                 continue
             path, title, desc = result
             thumb = get_thumbnail(v["id"])
